@@ -1,0 +1,15 @@
+name: dbt_healthcare_standards
+version: "1.0.0"
+config-version: 2
+
+require-dbt-version: ">=1.3.0"
+
+profile: default
+
+model-paths: ["models"]
+macro-paths:  ["macros"]
+
+models:
+  dbt_healthcare_standards:
+    +materialized: view
+    +tags: ["healthcare", "naming-standards"]

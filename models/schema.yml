@@ -1,0 +1,195 @@
+version: 2
+
+# ────────────────────────────────────────────────────────────────────────────
+# dbt-healthcare-standards — example schema showing ISO-11179 naming in action
+#
+# Full reference dictionary: https://www.mdatool.com/glossary
+# ────────────────────────────────────────────────────────────────────────────
+
+sources:
+  - name: raw
+    description: >
+      Raw source tables loaded from the EHR / clearinghouse.
+      Column names here are typically non-standard; the staging layer
+      re-aliases them to ISO-11179 compliant names.
+    tables:
+      - name: claims
+        description: Raw claims submitted by providers.
+      - name: members
+        description: Raw member enrollment records.
+      - name: providers
+        description: Raw provider credentialing and NPI data.
+
+
+models:
+
+  # ── Claims ──────────────────────────────────────────────────────────────
+
+  - name: stg_claims
+    description: >
+      Staged claims. Every column name follows the ISO-11179 pattern:
+        entity + property + representation_class
+      e.g.  claim_id, claim_admit_dt, claim_allowed_amt
+      Full term reference: https://www.mdatool.com/glossary
+    columns:
+
+      - name: claim_id
+        description: Unique identifier for the claim (ISO-11179 suffix _id).
+        tests:
+          - not_null
+          - unique
+
+      - name: member_id
+        description: Foreign key to the member table.
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_members')
+              field: member_id
+
+      - name: rendering_provider_npi_id
+        description: NPI identifier of the rendering provider.
+
+      - name: claim_admit_dt
+        description: Date the patient was admitted (_dt = ISO-11179 date suffix).
+
+      - name: claim_discharge_dt
+        description: Date the patient was discharged.
+
+      - name: claim_service_from_dt
+        description: Service start date on the claim.
+
+      - name: claim_service_to_dt
+        description: Service end date on the claim.
+
+      - name: primary_diagnosis_cd
+        description: ICD-10-CM primary diagnosis code (_cd = code representation).
+
+      - name: claim_total_charge_amt
+        description: Total billed charges in USD (_amt = monetary amount).
+        tests:
+          - not_null
+
+      - name: claim_allowed_amt
+        description: Allowed amount after contract repricing.
+
+      - name: claim_paid_amt
+        description: Amount actually paid to the provider.
+
+      - name: claim_line_cnt
+        description: Number of claim lines (_cnt = count representation).
+
+      - name: inpatient_ind
+        description: >
+          True/false indicator for inpatient claims
+          (_ind = boolean indicator, ISO-11179 best practice).
+        tests:
+          - accepted_values:
+              values: [true, false]
+
+      - name: claim_status_cd
+        description: Claim adjudication status code (e.g. PAID, DENIED, PENDED).
+
+      - name: data_src
+        description: Source system that originated this record (_src suffix).
+
+      - name: created_ts
+        description: Timestamp when the row was loaded into the warehouse.
+
+      - name: updated_ts
+        description: Timestamp of the most recent update.
+
+
+  # ── Members ─────────────────────────────────────────────────────────────
+
+  - name: stg_members
+    description: >
+      Staged member enrollment. Columns follow ISO-11179 naming standards.
+      Reference: https://www.mdatool.com/glossary
+    columns:
+
+      - name: member_id
+        description: Unique member identifier.
+        tests:
+          - not_null
+          - unique
+
+      - name: member_first_nm
+        description: Member first name (_nm = name representation).
+
+      - name: member_last_nm
+        description: Member last name.
+
+      - name: member_birth_dt
+        description: Date of birth (_dt = date).
+
+      - name: member_gender_cd
+        description: Gender code (e.g. M, F, U) (_cd = code).
+
+      - name: member_zip_cd
+        description: Five-digit postal ZIP code.
+
+      - name: plan_id
+        description: Identifier for the enrolled health plan.
+
+      - name: enrollment_start_dt
+        description: Coverage effective start date.
+
+      - name: enrollment_end_dt
+        description: Coverage termination date (null = currently active).
+
+      - name: medicare_ind
+        description: Indicator — true if the member has Medicare eligibility.
+
+      - name: medicaid_ind
+        description: Indicator — true if the member has Medicaid eligibility.
+
+      - name: subscriber_id
+        description: Subscriber-level identifier (may differ from member_id for dependents).
+
+
+  # ── Providers ────────────────────────────────────────────────────────────
+
+  - name: stg_providers
+    description: >
+      Staged provider records sourced from the CMS NPPES registry
+      and internal credentialing system.
+      Reference: https://www.mdatool.com/glossary
+    columns:
+
+      - name: provider_npi_id
+        description: 10-digit National Provider Identifier (NPI).
+        tests:
+          - not_null
+          - unique
+
+      - name: provider_first_nm
+        description: Individual provider first name.
+
+      - name: provider_last_nm
+        description: Individual provider last name.
+
+      - name: organization_nm
+        description: Organization name (for Type 2 NPIs).
+
+      - name: primary_taxonomy_cd
+        description: CMS taxonomy code for the provider's primary specialty.
+
+      - name: provider_state_cd
+        description: Two-letter state abbreviation of the practice address.
+
+      - name: credential_expiry_dt
+        description: Date the provider's primary credential expires.
+
+      - name: active_ind
+        description: True if the provider is currently active in the network.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: in_network_ind
+        description: True if the provider is contracted in-network.
+
+      - name: group_practice_id
+        description: Identifier of the group practice or organization.
